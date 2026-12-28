@@ -29,6 +29,7 @@ struct SavedEntry {
 struct PasteResult {
     attachments: Vec<storage::Attachment>,
     text: String,
+    html: Option<String>,
     error: Option<String>,
 }
 
@@ -40,6 +41,7 @@ fn import_contents(
     let mut result = PasteResult {
         attachments: Vec::new(),
         text: String::new(),
+        html: None,
         error: None,
     };
     let image_bytes = match contents {
@@ -57,6 +59,11 @@ fn import_contents(
             if !errors.is_empty() {
                 result.error = Some(errors.join("; "));
             }
+            return Ok(result);
+        }
+        clipboard::Contents::Html { html, text } => {
+            result.html = Some(html);
+            result.text = text;
             return Ok(result);
         }
         clipboard::Contents::Text(text) => {
@@ -354,9 +361,9 @@ async fn read_attachment(id: String, path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn paste_attachments(id: String) -> Result<PasteResult, String> {
+async fn paste_attachments(id: String, plain: bool) -> Result<PasteResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let contents = clipboard::read()?;
+        let contents = clipboard::read(plain)?;
         with_storage(|root| import_contents(root, &id, contents))
     })
     .await

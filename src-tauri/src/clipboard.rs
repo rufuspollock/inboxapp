@@ -12,17 +12,38 @@ pub enum Contents {
         rgba: Vec<u8>,
     },
     Png(Vec<u8>),
+    Html {
+        html: String,
+        text: String,
+    },
     Text(String),
     Empty,
 }
 
-pub fn read() -> Result<Contents, String> {
+pub fn read(plain: bool) -> Result<Contents, String> {
     let mut clipboard =
         arboard::Clipboard::new().map_err(|error| format!("Cannot access clipboard: {error}"))?;
+    let read_text = |clipboard: &mut arboard::Clipboard| match clipboard.get_text() {
+        Ok(text) if !text.is_empty() => Ok(Contents::Text(text)),
+        Ok(_) | Err(arboard::Error::ContentNotAvailable) => Ok(Contents::Empty),
+        Err(error) => Err(format!("Cannot read clipboard text: {error}")),
+    };
+    if plain {
+        return read_text(&mut clipboard);
+    }
     match clipboard.get().file_list() {
         Ok(files) if !files.is_empty() => return Ok(Contents::Files(files)),
         Ok(_) | Err(arboard::Error::ContentNotAvailable) => {}
         Err(error) => return Err(format!("Cannot read clipboard files: {error}")),
+    }
+
+    if let Ok(html) = clipboard.get().html() {
+        if !html.is_empty() {
+            return Ok(Contents::Html {
+                html,
+                text: clipboard.get_text().unwrap_or_default(),
+            });
+        }
     }
 
     // Read an explicitly offered PNG before asking AppKit to synthesize TIFF
@@ -47,11 +68,7 @@ pub fn read() -> Result<Contents, String> {
         Err(error) => return Err(format!("Cannot read clipboard image: {error}")),
     }
 
-    match clipboard.get_text() {
-        Ok(text) if !text.is_empty() => Ok(Contents::Text(text)),
-        Ok(_) | Err(arboard::Error::ContentNotAvailable) => Ok(Contents::Empty),
-        Err(error) => Err(format!("Cannot read clipboard text: {error}")),
-    }
+    read_text(&mut clipboard)
 }
 
 #[cfg(target_os = "macos")]
@@ -210,7 +227,7 @@ mod tests {
             let binary = binary.canonicalize().unwrap();
 
             native.set().file_list(&[&pdf, &binary]).unwrap();
-            assert_eq!(read().unwrap(), Contents::Files(vec![pdf, binary]));
+            assert_eq!(read(false).unwrap(), Contents::Files(vec![pdf, binary]));
 
             let bytes = png();
             write(
@@ -218,7 +235,7 @@ mod tests {
                 &vec![vec![("public.png".into(), bytes.clone())]],
             )
             .unwrap();
-            assert_eq!(read().unwrap(), Contents::Png(bytes));
+            assert_eq!(read(false).unwrap(), Contents::Png(bytes));
 
             // arboard writes an NSImage, whose native representation is TIFF.
             native
@@ -229,7 +246,7 @@ mod tests {
                 })
                 .unwrap();
             assert_eq!(
-                read().unwrap(),
+                read(false).unwrap(),
                 Contents::Image {
                     width: 1,
                     height: 1,
@@ -237,9 +254,14 @@ mod tests {
                 }
             );
 
+            native.set_html("<b>Bold</b>", Some("Bold")).unwrap();
+            assert!(matches!(read(false).unwrap(), Contents::Html { html, text }
+                if html.contains("<b>Bold</b>") && text == "Bold"));
+            assert_eq!(read(true).unwrap(), Contents::Text("Bold".into()));
+
             native.set_text("plain clipboard text").unwrap();
             assert_eq!(
-                read().unwrap(),
+                read(false).unwrap(),
                 Contents::Text("plain clipboard text".into())
             );
 
@@ -252,9 +274,11 @@ mod tests {
                 ]],
             )
             .unwrap();
-            assert!(read().unwrap_err().contains("Cannot read clipboard image"));
+            assert!(read(false)
+                .unwrap_err()
+                .contains("Cannot read clipboard image"));
             native.clear().unwrap();
-            assert_eq!(read().unwrap(), Contents::Empty);
+            assert_eq!(read(false).unwrap(), Contents::Empty);
 
             let original = restore.saved.clone();
             drop(restore);
@@ -308,7 +332,7 @@ mod tests {
             let pdf = pdf.canonicalize().unwrap();
             let mut native = arboard::Clipboard::new().unwrap();
             native.set().file_list(&[&pdf]).unwrap();
-            assert_eq!(read().unwrap(), Contents::Files(vec![pdf.clone()]));
+            assert_eq!(read(false).unwrap(), Contents::Files(vec![pdf.clone()]));
 
             println!("PDF fixture: {}", pdf.display());
             println!("PDF ready; press Enter to restore clipboard");

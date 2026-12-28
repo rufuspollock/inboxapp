@@ -1,3 +1,5 @@
+import { pasteText } from './paste.js';
+
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
 function attachmentMarkdown(file) {
@@ -30,10 +32,10 @@ export function installAttachmentInput(field, {invoke, getId, isBusy, setBusy, o
       field.focus();
     }
   }
-  async function paste() {
+  async function paste(plain = false) {
     return insert(async () => {
-      const result = await invoke('paste_attachments', {id: await getId()});
-      return {text: result.attachments.length ? result.attachments.map(attachmentMarkdown).join('\n') : result.text, error: result.error};
+      const result = await invoke('paste_attachments', {id: await getId(), plain});
+      return {text: result.attachments.length ? result.attachments.map(attachmentMarkdown).join('\n') : pasteText(field.ownerDocument, plain ? null : result.html, result.text), error: result.error};
     });
   }
   async function importFile(file) {
@@ -61,13 +63,17 @@ export function installAttachmentInput(field, {invoke, getId, isBusy, setBusy, o
     const files = Array.from(event.clipboardData?.files || []);
     event.preventDefault();
     if (files.length) importFiles(files);
-    else paste();
+    else {
+      const html = event.clipboardData?.getData?.('text/html');
+      if (html) insert(() => ({text: pasteText(field.ownerDocument, html, event.clipboardData.getData('text/plain'))}));
+      else paste();
+    }
   });
   field.addEventListener('keydown', event => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'v') {
       event.preventDefault();
       event.stopPropagation();
-      paste();
+      paste(event.shiftKey);
     }
   });
   return {paste, importFile, importFiles};

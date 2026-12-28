@@ -18,6 +18,7 @@ Background: [why capture and processing are separate](docs/background/capture-an
 - Explicit Save button or `⌘+Enter` to capture a thought into its own dated Markdown file.
 - Drafts stay put when switching apps and recover after restarting.
 - Click any saved entry to edit it with Save/Cancel; use the date picker to open older days.
+- Paste with **⌘V** (Ctrl+V) to convert clipboard HTML to Markdown. Use **⌘⇧V** (Ctrl+Shift+V) for plain text.
 - Paste screenshots or files copied in Finder, or attach any file up to 20 MB. PNG, JPEG, and WebP images show previews; other files open in their default app.
 - Local, offline storage in human-readable files at `~/.inboxapp`. Each entry owns its attachments.
 - Ultra-lightweight UI that resembles a blank page (black/white, minimalist).

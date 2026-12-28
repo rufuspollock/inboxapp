@@ -141,3 +141,30 @@ test('generic attachment button opens only its owned file without embedding docu
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(calls, [{command:'open_attachment', args:{id:'2026-10-25-0001', path:'assets/2026-10-25-0001/report.pdf'}}]);
 });
+
+test('regular paste converts HTML and shifted paste requests literal text', async () => {
+  const modes = [];
+  const f = fixture(async (_, {plain}) => {
+    modes.push(plain);
+    return {attachments:[], html:'<h2>Title</h2><p><b>Bold</b> <a href="https://example.org">link</a></p>', text:'Title Bold link'};
+  });
+  for (const shiftKey of [false, true]) {
+    f.field.select();
+    f.field.dispatchEvent(new f.dom.window.KeyboardEvent('keydown', {key:'V', ctrlKey:true, shiftKey}));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.field.value, shiftKey ? 'Title Bold link' : '## Title\n\n**Bold** [link](https://example.org)');
+  }
+  assert.deepEqual(modes, [false, true]);
+});
+
+test('menu paste converts styled HTML at the selection and ignores metadata', async () => {
+  const f = fixture();
+  const event = new f.dom.window.Event('paste', {cancelable:true});
+  event.clipboardData = {getData: type => type === 'text/html'
+    ? '<style>body{color:red}</style><span style="font-style:italic">word</span>' : 'word'};
+  f.field.setSelectionRange(7, 12);
+  f.field.dispatchEvent(event);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.field.value, 'Before _word_');
+  assert.equal(f.changes(), 1);
+});
